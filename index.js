@@ -59,8 +59,9 @@ app.get('/send-otp', async (req, res) => {
     }
 });
 
-app.listen(port, () => {
-    console.log(`Bot API listening at http://16.170.254.112:${port}`);
+// '0.0.0.0' එකතු කරන්න
+app.listen(port, '0.0.0.0', () => {
+    console.log(`Bot API listening at http://0.0.0.0:${port}`);
 });
 
 connectToWhatsApp();

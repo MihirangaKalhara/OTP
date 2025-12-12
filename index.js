@@ -1,45 +1,53 @@
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
-const express = require('express'); // Express ගෙන්වා ගැනීම
+const express = require('express');
+const qrcode = require('qrcode-terminal'); // QR Code පෙන්වීමට
 const app = express();
-const port = 3000; // Python සම්බන්ධ වන Port එක
+const port = 3000;
 
-let sock; // Socket එක ගෝලීයව තබා ගනී
+let sock;
 
 async function connectToWhatsApp() {
     const { state, saveCreds } = await useMultiFileAuthState('auth_info_baileys');
     
     sock = makeWASocket({
         auth: state,
-        printQRInTerminal: true
+        printQRInTerminal: false, // මෙය false කර අපි අතින් QR එක හදමු
     });
 
     sock.ev.on('creds.update', saveCreds);
 
     sock.ev.on('connection.update', (update) => {
-        const { connection, lastDisconnect } = update;
+        const { connection, lastDisconnect, qr } = update;
+        
+        // QR Code එක ලැබුණු විට එය Terminal එකේ පෙන්වීම
+        if (qr) {
+            console.log('Scan this QR code:');
+            qrcode.generate(qr, { small: true });
+        }
+
         if (connection === 'close') {
             const shouldReconnect = (lastDisconnect.error)?.output?.statusCode !== DisconnectReason.loggedOut;
-            console.log('connection closed due to ', lastDisconnect.error, ', reconnecting ', shouldReconnect);
+            console.log('Connection closed. Reconnecting...', shouldReconnect);
             if (shouldReconnect) {
                 connectToWhatsApp();
             }
         } else if (connection === 'open') {
-            console.log('opened connection');
+            console.log('✅ WhatsApp Connection Opened Successfully!');
         }
     });
 }
 
-// --- API කොටස (Python වලින් එන Request භාර ගැනීමට) ---
+// --- API Endpoint for Python ---
 app.get('/send-otp', async (req, res) => {
-    const number = req.query.number; // Python වලින් එවන නම්බරය
-    const message = req.query.message; // Python වලින් එවන OTP එක
+    const number = req.query.number;
+    const message = req.query.message;
 
     if (!sock) {
         return res.status(500).send("Bot not connected yet!");
     }
 
     try {
-        // නම්බරය format කිරීම (Baileys සඳහා '9476...@s.whatsapp.net' ආකෘතියට)
+        // නම්බරය format කිරීම (9476... -> 9476...@s.whatsapp.net)
         const jid = number + "@s.whatsapp.net";
         
         await sock.sendMessage(jid, { text: `Your Shop System Admin OTP is: *${message}*` });
@@ -51,10 +59,8 @@ app.get('/send-otp', async (req, res) => {
     }
 });
 
-// Server එක පණගැන්වීම
 app.listen(port, () => {
     console.log(`Bot API listening at http://localhost:${port}`);
 });
 
-// බොට් එක Start කිරීම
 connectToWhatsApp();
